@@ -32,6 +32,11 @@ from xtream_probe import probe, probe_catalog, save_report
 from xtream_profiles import load_profiles, save_profile, profile_credentials, delete_profile, ProfileError
 from xtream_browser import open_xtream_browser, mount_xtream_browser
 from xtream_api_explorer import open_api_explorer
+from events_schedule import (load_settings as load_event_settings,
+                             save_settings as save_event_settings,
+                             validate_settings as validate_event_settings,
+                             DEFAULT_SETTINGS as DEFAULT_EVENT_SETTINGS,
+                             SUGGESTED_TIMEZONES)
 
 APP_VERSION = "16.0-beta"
 USER_AGENT = "Mozilla/5.0 IPTV-Video-Explorer/12.0"
@@ -278,6 +283,8 @@ class VideoIPTVApp:
                    command=self._refresh_xtream_profiles).pack(side="left")
         ttk.Button(self.xtream_controls, text="Explorar API",
                    command=self._explore_xtream_api).pack(side="left", padx=(8, 0))
+        ttk.Button(self.xtream_controls, text="Zonas horarias…",
+                   command=self.show_event_timezone_settings).pack(side="left", padx=(8, 0))
         self._refresh_xtream_profiles()
         self.m3u_panel = ttk.Frame(shell)
         self.m3u_panel.pack(fill="both", expand=True)
@@ -411,6 +418,65 @@ class VideoIPTVApp:
         else:
             self.xtream_host.pack_forget()
             self.m3u_panel.pack(fill="both", expand=True, before=self.playback_actions)
+
+    def show_event_timezone_settings(self):
+        """Set output and provider-name timezones for future event schedules."""
+        win = tk.Toplevel(self.root)
+        win.title("Configuración de horarios de eventos")
+        win.geometry("620x310")
+        win.minsize(520, 285)
+        win.transient(self.root)
+        win.grab_set()
+        content = ttk.Frame(win, padding=16)
+        content.pack(fill="both", expand=True)
+        ttk.Label(content, text="Zonas horarias de los eventos Xtream",
+                  font=("", 11, "bold")).pack(anchor="w", pady=(0, 7))
+        ttk.Label(content,
+                  text="Las zonas de origen se deducen provisionalmente de coincidencias "
+                       "entre los lotes. Se pueden modificar; no se altera la hora original.",
+                  wraplength=565).pack(anchor="w", pady=(0, 12))
+        settings = load_event_settings()
+        options = sorted(set(SUGGESTED_TIMEZONES) | set(settings.values()))
+        fields = (
+            ("display_timezone", "Mostrar eventos en:"),
+            ("dated_source_timezone", "Origen: nombres con fecha completa:"),
+            ("compact_source_timezone", "Origen: nombres solo con HH:MM:"),
+        )
+        variables = {}
+        for key, label in fields:
+            line = ttk.Frame(content)
+            line.pack(fill="x", pady=4)
+            ttk.Label(line, text=label, width=35).pack(side="left")
+            variable = tk.StringVar(value=settings[key])
+            ttk.Combobox(line, textvariable=variable, values=options,
+                         state="normal", width=31).pack(side="left", fill="x", expand=True)
+            variables[key] = variable
+        ttk.Label(content,
+                  text="La fecha deducida desde 'added' se marcará como probable; "
+                       "solo un cruce corroborado permite alta confianza.",
+                  foreground="#666666", wraplength=565).pack(anchor="w", pady=(8, 4))
+        actions = ttk.Frame(content)
+        actions.pack(side="bottom", fill="x", pady=(12, 0))
+
+        def save():
+            try:
+                values = validate_event_settings(
+                    {key: var.get().strip() for key, var in variables.items()})
+                save_event_settings(values)
+            except (ValueError, OSError) as exc:
+                messagebox.showerror("Zona horaria", "No se pudo guardar: " + str(exc),
+                                     parent=win)
+                return
+            self.status_var.set("Configuración horaria de eventos guardada.")
+            win.destroy()
+
+        ttk.Button(actions, text="Cancelar", command=win.destroy).pack(side="right")
+        ttk.Button(actions, text="Guardar horarios", command=save).pack(
+            side="right", padx=(0, 8))
+        ttk.Button(actions, text="Valores iniciales",
+                   command=lambda: [variables[key].set(value)
+                                   for key, value in DEFAULT_EVENT_SETTINGS.items()]).pack(
+            side="left")
 
     def _explore_xtream_api(self):
         name = self.xtream_profile_var.get()
