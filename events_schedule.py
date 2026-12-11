@@ -188,8 +188,16 @@ def prepare_schedule(records: list[dict], *, settings=None) -> list[dict]:
             "unknown"
         )
         event["country"] = event["country"] or country_from_competition(event["competition"])
+        # The provider uses 'Bundesliga NNⓧ' specifically for German
+        # fixtures in this channel naming convention. Do not assign Germany
+        # to a bare 'Bundesliga' league from other providers.
+        if (event["country"] is None and event["competition"] == "Bundesliga"
+                and any(re.match(r"^Bundesliga \\d+ⓧ:", name)
+                        for name in event["names_originales"])):
+            event["country"] = "Germany"
+            event["country_source"] = "provider_channel_heading"
         event["date_confidence"] = (
-            "alta" if event["format"] == "dated" else "sin_determinar"
+            "declarada_por_proveedor" if event["format"] == "dated" else "sin_determinar"
         )
         event["timezone_confidence"] = "hipotesis_configurable"
         event["date_source"] = (
