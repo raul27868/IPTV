@@ -3,7 +3,7 @@ import unittest
 from events_espn import parse_espn_name
 from events_normalizer import normalize_event
 from events_schedule import prepare_schedule, DEFAULT_SETTINGS
-from event_grid import build_agenda, filter_agenda, available_days
+from event_grid import build_agenda, filter_agenda, available_days, stream_label
 
 
 def record(name, ident, added="1796992321"):
@@ -58,6 +58,8 @@ class EspnTests(unittest.TestCase):
         almeria = next(x for x in evs if "Almería" in x["match"])
         self.assertEqual(len(almeria["streams"]), 2)
         self.assertEqual({s["language"] for s in almeria["streams"]}, {None, "es"})
+        spanish_stream = next(s for s in almeria["streams"] if s["language"] == "es")
+        self.assertIn("Español", stream_label(spanish_stream, 2))
         elche = [x for x in evs if "Elche" in x["match"]]
         self.assertEqual(len(elche), 2)
         self.assertNotEqual(elche[0]["local_time"], elche[1]["local_time"])
