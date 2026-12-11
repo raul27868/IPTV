@@ -11,6 +11,7 @@ from xtream_details import get_item_details, append_series_episodes
 from xtream_epg import get_short_epg, live_stream_id, format_short_epg
 from events_schedule import prepare_schedule, load_settings as load_event_settings
 from events_merge import merge_cross_format_events
+from event_grid import open_event_grid
 
 MEDIA = {"TV": ("get_live_categories", "get_live_streams", "live"),
          "Películas": ("get_vod_categories", "get_vod_streams", "movie"),
@@ -266,6 +267,31 @@ def mount_xtream_browser(parent, app, channel_type, server, username, password):
 
         async_job(process, finished)
 
+    def open_events_agenda():
+        category = selected_category[0]
+        if mode.get() != "TV" or category is None:
+            status.set("Selecciona primero una categoría de TV con eventos.")
+            return
+        selected = categories.selection()
+        title = (str(categories.item(selected[0], "values")[0]) if selected
+                 else "Eventos deportivos")
+
+        def fetch_records():
+            return browse_items(base, username, password, "TV", category)
+
+        def play_event(event, stream_id):
+            # Reuse the native Xtream player; URL is built only at playback.
+            url = stream_path(base, username, password, "live", stream_id, "ts")
+            channel = channel_type(event.get("match") or "Evento deportivo", url,
+                                   "Xtream TV",
+                                   attributes={"iptv_media_kind": "live"})
+            app.play_item(channel)
+
+        open_event_grid(
+            master, category_name=title, fetch_records=fetch_records,
+            play_stream=play_event,
+            open_settings=getattr(app, "show_event_timezone_settings", None))
+
     def show_episodes(rows, parent_node):
         if not listing.exists(parent_node):
             return
@@ -422,6 +448,8 @@ def mount_xtream_browser(parent, app, channel_type, server, username, password):
     ttk.Button(button_row,text="Recargar categorías",command=load_categories).pack(side="left",padx=8)
     ttk.Button(button_row, text="Exportar eventos JSON…",
                command=export_normalized_events).pack(side="left", padx=(5, 0))
+    ttk.Button(button_row, text="Parrilla de eventos…",
+               command=open_events_agenda).pack(side="left", padx=(5, 0))
     ttk.Label(button_row,text="Doble clic en una serie para ver episodios.").pack(side="right")
     frame.play_selection = open_item
     load_categories()
