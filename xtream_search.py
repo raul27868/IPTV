@@ -49,7 +49,7 @@ def scan_streams(base, user, password, action, query, *, category_id=None, limit
                 # unnecessary URLs and account-related provider fields.
                 matches.append({key: item[key] for key in (
                     "name", "title", "stream_id", "series_id", "category_id",
-                    "container_extension", "id") if key in item})
+                    "container_extension", "id", "num", "added") if key in item})
     return matches, total
 
 
