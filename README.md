@@ -437,3 +437,42 @@ Ninguna de las 98 alternativas de reproducción se pierde. Las horas
 de origen siguen siendo configurables y el resultado sigue siendo
 una interpretación de los metadatos del proveedor, no una EPG oficial.
 La futura parrilla consumirá directamente `events` del JSON v3.
+
+### Parrilla de eventos Xtream (primera versión)
+
+Desde la pestaña **Xtream Codes**:
+
+1. Conectar un perfil, elegir **TV** y seleccionar la categoría de
+   eventos del proveedor (por ejemplo `226` de la muestra de prueba).
+2. Pulsar **Parrilla de eventos…**. Se abre una ventana independiente
+   que consulta la categoría en segundo plano, normaliza las fechas y
+   agrupa los partidos con sus distintas señales.
+3. Elegir **Día**, buscar equipos y filtrar por **País** o
+   **Competición**. Las horas y los días se muestran en la zona de
+   visualización configurada (por defecto `Europe/Madrid`).
+4. Seleccionar un encuentro, elegir una señal y pulsar
+   **Reproducir emisión**. El canal se envía al reproductor Xtream ya
+   existente, incluyendo su salida/casting configurado.
+5. **Actualizar** vuelve a leer los datos del proveedor; **Zonas
+   horarias…** abre la configuración existente (tras guardar, pulsar
+   **Actualizar** para recalcular la parrilla).
+
+La agenda muestra la **hora de inicio** y no inventa la duración ni
+califica un evento de `En directo` únicamente porque su hora haya
+pasado. Presenta tres orígenes de fecha (declarada, corroborada o
+probable), señala cuando el horario depende de una zona de origen
+configurada y **no atribuye resolución HD** a streams sin información
+de calidad. Los registros con advertencia
+`fecha_muy_anterior_a_added` están ocultos por defecto; se consultan
+marcando **Incluir registros antiguos**.
+
+La carga de red y la normalización se realizan fuera del hilo Tk.
+No se guardan las URLs privadas en la parrilla, exportaciones ni
+registros de diagnóstico: la URL se crea solo al reproducir y se
+entrega al reproductor actual. Los fallos de red/playback aparecen
+sin publicar las credenciales.
+
+La interfaz es una **agenda cronológica**, no una EPG con duración
+estimada. El código de presentación está en `event_grid.py`, con
+filtros y ordenación probados en `test_event_grid.py`. Es una primera
+versión para validación manual con el servidor y el reproductor.
