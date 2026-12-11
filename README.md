@@ -70,7 +70,7 @@ Las dependencias opcionales pueden variar según el sistema y los dispositivos.
 5. **Explorar API** permite inspeccionar y exportar respuestas filtradas
    del proveedor. Evita compartir datos sensibles.
 
-### 3. Parrilla de eventos deportivos
+### 3. Parrilla de eventos deportivos y multideporte
 
 1. En **Xtream Codes → TV**, selecciona una categoría de eventos
    (el identificador **226** corresponde solo al ejemplo estudiado).
@@ -79,7 +79,7 @@ Las dependencias opcionales pueden variar según el sistema y los dispositivos.
    alternativas. La ventana es una **agenda cronológica**, no una EPG
    tradicional: el proveedor no facilita una duración fiable.
 3. Elige un **Día** y filtra por equipo/texto, **País** o
-   **Competición**. Las columnas actuales son **Hora**, **Encuentro**,
+   **Competición** o **Deporte**. Las columnas actuales son **Hora**, **Encuentro**,
    **Competición**, **Señales** y **Observaciones**. Las fechas y horas
    corresponden a la zona de visualización configurada.
 4. Selecciona un partido y revisa sus alternativas. El valor
@@ -151,6 +151,7 @@ duración ni estado «En directo».
 | `xtream_search.py` | Búsqueda y metadatos de los canales |
 | `xtream_epg.py` | Consulta opcional de EPG corta |
 | `events_normalizer.py` | Extraer equipos, hora, fecha y competición del nombre |
+| `events_espn.py` | Extraer eventos multideporte con EST/EDT explícitos, plataforma e idioma |
 | `events_schedule.py` | Fechas inferidas, países y conversiones de zona horaria |
 | `events_merge.py` | Fusionar con prudencia los dos formatos de un mismo partido |
 | `event_grid.py` | Interfaz de la parrilla, filtros y selección de emisiones |
@@ -161,6 +162,51 @@ Pruebas: `test_events_normalizer.py`, `test_events_schedule.py`,
 **sin secretos** e intenta reproducirlo en una prueba automatizada.
 
 ---
+
+## Ampliación multideporte: eventos ESPN+ con EST (rama v17)
+
+El proveedor presenta en algunas categorías etiquetas como
+`2:50 PM EST Elche CF vs. Sevilla FC (Matchday #16) 12/11 [ESPN+]`.
+`events_espn.py` las interpreta sin consultar una EPG externa:
+
+- `EST` se interpreta como **UTC−05:00 fijo** (y `EDT` como
+  **UTC−04:00 fijo**, si apareciera). No se emplea la zona de origen
+  configurada para los formatos futbolísticos anteriores. La hora se
+  convierte a `Europe/Madrid` o la zona de visualización que hayas elegido.
+- La fecha `12/11` contiene **mes y día, pero no año**. Se toma el
+  año más cercano a la marca temporal `added` únicamente si la
+  distancia no supera **60 días**; el año sigue siendo una **inferencia**,
+  y se conserva la advertencia `ano_inferido_desde_added`.
+  Sin `added` válido no se inventa el año y la entrada no aparece
+  como programación fechada.
+- Se extraen `sport`, `event_type` (partido, torneo, programa,
+  rueda de prensa u otro), `platform` y, cuando aparece
+  `En Español-`, el idioma de la **emisión**.
+  Se reconocen con indicios explícitos fútbol, hockey sobre hielo,
+  golf y dardos. Un partido universitario sin identificación
+  suficiente mantiene `sport=null` en lugar de atribuirle baloncesto.
+- La **parrilla** dispone de un filtro **Deporte**, con
+  **Sin identificar** para eventos que no pueden clasificarse.
+  La sección de detalle muestra el deporte y la fuente cuando
+  están disponibles.
+- Se agrupan señales con el mismo evento y hora, aunque una indique
+  `En Español-`. No se confunden señales que empiezan en
+  minutos diferentes, como las dos coberturas de Elche–Sevilla.
+  **Todavía no se fusionan diferentes categorías Xtream**.
+- Con los **54 registros de la muestra de categoría 330** se obtienen
+  **49 eventos programados**, **53 emisiones** conservadas y
+  **una entrada informativa sin horario**. Tres duplicados de
+  hockey y dos emisiones simultáneas de Almería–Albacete en
+  diferentes idiomas se han agrupado correctamente. Es un
+  resultado de la muestra, no un censo permanente del proveedor.
+
+Para comprobarlo, selecciona **Xtream Codes → TV → categoría 330 →
+Parrilla de eventos…**. Comprueba los partidos de hockey de la madrugada
+del día 12 (hora de Madrid) y filtra por **Golf**, **Dardos**,
+**Fútbol** o **Sin identificar**.
+
+Las conversiones no prueban que el canal efectivamente se emita,
+y la aplicación no establece duraciones ni estados «En directo».
 
 ## Historial de desarrollo y notas técnicas
 

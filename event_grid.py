@@ -37,7 +37,7 @@ def is_old_event(event: dict, *, anchor_date=None) -> bool:
     return "fecha_muy_anterior_a_added" in event.get("warnings", [])
 
 
-def filter_agenda(events, *, day, query="", country="Todos", competition="Todas",
+def filter_agenda(events, *, day, query="", country="Todos", competition="Todas", sport="Todos",
                   include_old=False):
     needle = query.casefold().strip()
     filtered = []
@@ -49,6 +49,8 @@ def filter_agenda(events, *, day, query="", country="Todos", competition="Todas"
         if country != "Todos" and (event.get("country") or "Sin país") != country:
             continue
         if competition != "Todas" and (event.get("competition") or "Sin competición") != competition:
+            continue
+        if sport != "Todos" and (event.get("sport") or "Sin identificar") != sport:
             continue
         searchable = " ".join(str(event.get(key) or "") for key in
                               ("match", "home", "away", "competition", "country"))
@@ -71,6 +73,8 @@ def stream_label(stream: dict, position: int) -> str:
     quality = stream.get("quality")
     # Null quality must not be presented as HD.
     suffix = " · " + str(quality) if quality else " · Calidad no indicada"
+    if stream.get("language") == "es":
+        suffix += " · Español"
     return f"Emisión {position} · ID {stream['stream_id']}{suffix}"
 
 
@@ -94,6 +98,7 @@ def open_event_grid(master, *, category_name, fetch_records, play_stream,
     query_var = tk.StringVar()
     country_var = tk.StringVar(value="Todos")
     competition_var = tk.StringVar(value="Todas")
+    sport_var = tk.StringVar(value="Todos")
     old_var = tk.BooleanVar(value=False)
     status_var = tk.StringVar(value="Preparando la parrilla…")
     timezone_var = tk.StringVar(value="Zona horaria: —")
@@ -120,6 +125,9 @@ def open_event_grid(master, *, category_name, fetch_records, play_stream,
     ttk.Label(controls, text="Competición:").pack(side="left")
     competition_box = ttk.Combobox(controls, state="readonly", textvariable=competition_var, width=27)
     competition_box.pack(side="left", padx=(5, 15))
+    ttk.Label(controls, text="Deporte:").pack(side="left")
+    sport_box = ttk.Combobox(controls, state="readonly", textvariable=sport_var, width=19)
+    sport_box.pack(side="left", padx=(5, 12))
     ttk.Checkbutton(controls, text="Incluir registros antiguos", variable=old_var).pack(side="left")
     refresh_button = ttk.Button(controls, text="Actualizar")
     refresh_button.pack(side="right", padx=(8, 0))
@@ -195,12 +203,14 @@ def open_event_grid(master, *, category_name, fetch_records, play_stream,
             "declarada_por_proveedor": "Fecha declarada por el proveedor",
         }.get(confidence, "Fecha sin confirmar")
         info_var.set(
-            f"{event.get('competition') or 'Sin competición'} · "
+            f"{event.get('sport') or 'Deporte sin identificar'} · "
+            f"{event.get('competition') or 'Competición sin identificar'} · "
             f"{event.get('country') or 'País no identificado'}\n"
             f"{event.get('local_date') or 'Sin fecha'} "
             f"{event.get('local_time') or '—'} "
             f"({event.get('display_timezone') or 'zona desconocida'})\n"
-            f"{confidence_text}. Zona de origen: hipótesis configurable."
+            f"{confidence_text}. "
+            f"{'Zona horaria explícita del proveedor' if event.get('timezone_confidence') == 'explicita_proveedor' else 'Zona de origen: hipótesis configurable'}."
         )
         streams.delete(0, "end")
         for i, stream in enumerate(event.get("streams", []), 1):
@@ -211,6 +221,8 @@ def open_event_grid(master, *, category_name, fetch_records, play_stream,
         else:
             play_button.state(["disabled"])
         origin_var.set(
+            ("Fuente: " + str(event.get("platform")) + "\n"
+             if event.get("platform") else "") +
             "Nombres originales: " + " | ".join(
                 dict.fromkeys(event.get("names_originales", [])))[:950] +
             ("\nAdvertencias: " + ", ".join(event["warnings"])
@@ -221,6 +233,7 @@ def open_event_grid(master, *, category_name, fetch_records, play_stream,
         rows = filter_agenda(
             state["events"], day=day_var.get(), query=query_var.get(),
             country=country_var.get(), competition=competition_var.get(),
+            sport=sport_var.get(),
             include_old=old_var.get())
         state["rows"] = rows
         listing.delete(*listing.get_children())
@@ -248,10 +261,15 @@ def open_event_grid(master, *, category_name, fetch_records, play_stream,
                                if old_var.get() or not is_old_event(e)})
         country_box["values"] = ["Todos"] + countries
         competition_box["values"] = ["Todas"] + competitions
+        sports = sorted({e.get("sport") or "Sin identificar" for e in all_events
+                         if old_var.get() or not is_old_event(e)})
+        sport_box["values"] = ["Todos"] + sports
         if country_var.get() not in country_box["values"]:
             country_var.set("Todos")
         if competition_var.get() not in competition_box["values"]:
             competition_var.set("Todas")
+        if sport_var.get() not in sport_box["values"]:
+            sport_var.set("Todos")
         refresh_view()
 
     def completed(payload):
@@ -327,6 +345,7 @@ def open_event_grid(master, *, category_name, fetch_records, play_stream,
     day_box.bind("<<ComboboxSelected>>", refresh_view)
     country_box.bind("<<ComboboxSelected>>", refresh_view)
     competition_box.bind("<<ComboboxSelected>>", refresh_view)
+    sport_box.bind("<<ComboboxSelected>>", refresh_view)
     query_var.trace_add("write", refresh_view)
     old_var.trace_add("write", lambda *_: update_selectors())
     load()

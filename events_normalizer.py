@@ -11,6 +11,8 @@ from datetime import date, datetime
 import re
 import unicodedata
 
+from events_espn import parse_espn_name
+
 _DAYS = "Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday"
 _DATE = re.compile(
     rf"(?P<weekday>{_DAYS}),\s+(?P<day>\d{{1,2}})\s+"
@@ -90,7 +92,8 @@ def normalize_event(record: dict, *, reference_date: date | None = None) -> dict
     if not isinstance(name, str) or not str(stream_id).isascii() or not str(stream_id).isdecimal():
         raise ValueError("Faltan nombre o stream_id válido.")
     name = name.strip()
-    parsed = _parse_detailed(name) or _parse_compact(name)
+    parsed = (_parse_detailed(name) or _parse_compact(name)
+              or parse_espn_name(name, added=record.get("added")))
     if parsed is None:
         parsed = {
             "format": "unparsed", "date": None, "time": None,
@@ -103,6 +106,11 @@ def normalize_event(record: dict, *, reference_date: date | None = None) -> dict
     warnings = []
     if parsed["format"] == "time_only":
         warnings.append("fecha_no_indicada")
+    if parsed["format"] == "espn_est":
+        if parsed["date"] is None:
+            warnings.append("ano_no_deducible_desde_added")
+        else:
+            warnings.append("ano_inferido_desde_added")
     if parsed["format"] == "unparsed":
         warnings.append("nombre_no_interpretable")
     if parsed["weekday_consistent"] is False:
@@ -121,6 +129,10 @@ def normalize_event(record: dict, *, reference_date: date | None = None) -> dict
         "timezone": None, "time_status": "sin_zona_horaria",
         "date_source": parsed["date_source"],
         "quality": parsed["quality"], "end_time": None,
+        "sport": parsed.get("sport") or ("Fútbol" if parsed["format"] in ("dated", "time_only") else None),
+        "event_type": parsed.get("event_type") or ("partido" if len(sides) == 2 else None),
+        "language": parsed.get("language"), "platform": parsed.get("platform"),
+        "explicit_zone": parsed.get("explicit_zone"),
         "warnings": warnings,
     }
 
@@ -145,17 +157,18 @@ def group_events(records: list[dict], *, reference_date: date | None = None) -> 
             key = ("unparsed", entry["stream_id"])
         else:
             key = (entry["format"], entry["date"], entry["time"],
-                   _fold(entry["competition"]), _fold(entry["match"]))
+                   _fold(entry["competition"]), _fold(entry["match"]),
+                   _fold(entry["sport"]), _fold(entry["event_type"]))
         if key not in grouped:
             grouped[key] = {
-                k: v for k, v in entry.items() if k not in ("stream_id", "num", "name_original", "quality")
+                k: v for k, v in entry.items() if k not in ("stream_id", "num", "name_original", "quality", "language")
             }
             grouped[key]["streams"] = []
             grouped[key]["names_originales"] = []
         event = grouped[key]
         event["streams"].append({
             "stream_id": entry["stream_id"], "num": entry["num"],
-            "quality": entry["quality"],
+            "quality": entry["quality"], "language": entry["language"],
         })
         event["names_originales"].append(entry["name_original"])
     for event in grouped.values():

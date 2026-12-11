@@ -168,6 +168,28 @@ def _attach_clock(entry: dict, local_date: date, tz_name: str, display_tz: ZoneI
     entry["display_timezone"] = display_tz.key
 
 
+def _attach_explicit_us_clock(entry: dict, display_tz: ZoneInfo):
+    """EST/EDT in the source is a fixed offset, not the user's guessed IANA zone."""
+    zone = entry.get("explicit_zone")
+    hours = {"EST": -5, "EDT": -4}.get(zone)
+    if hours is None or not entry.get("date") or not entry.get("time"):
+        return
+    hh, mm = map(int, entry["time"].split(":"))
+    source = datetime.combine(
+        date.fromisoformat(entry["date"]), time(hh, mm),
+        timezone(timedelta(hours=hours), name=zone))
+    local = source.astimezone(display_tz)
+    entry["source_timezone"] = zone
+    entry["timezone"] = zone
+    entry["time_status"] = "zona_explicita_en_nombre"
+    entry["timezone_confidence"] = "explicita_proveedor"
+    entry["source_datetime"] = source.isoformat()
+    entry["local_datetime"] = local.isoformat()
+    entry["local_date"] = local.date().isoformat()
+    entry["local_time"] = local.strftime("%H:%M")
+    entry["display_timezone"] = display_tz.key
+
+
 def prepare_schedule(records: list[dict], *, settings=None) -> list[dict]:
     """Prepare event-level rows. High confidence requires a corroborating match.
 
@@ -203,11 +225,15 @@ def prepare_schedule(records: list[dict], *, settings=None) -> list[dict]:
             event["country"] = "Germany"
             event["country_source"] = "provider_channel_heading"
         event["date_confidence"] = (
-            "declarada_por_proveedor" if event["format"] == "dated" else "sin_determinar"
+            "declarada_por_proveedor" if event["format"] == "dated" else
+            "probable" if event["format"] == "espn_est" and event.get("date") else
+            "sin_determinar"
         )
         event["timezone_confidence"] = "hipotesis_configurable"
         event["date_source"] = (
-            "provider_name" if event["format"] == "dated" else "missing"
+            "provider_name" if event["format"] == "dated" else
+            event.get("date_source", "missing") if event["format"] == "espn_est" else
+            "missing"
         )
         event["local_datetime"] = None
         event["local_date"] = None
@@ -215,6 +241,8 @@ def prepare_schedule(records: list[dict], *, settings=None) -> list[dict]:
         event["source_datetime"] = None
         event["source_timezone"] = None
         event["display_timezone"] = settings["display_timezone"]
+        if event["format"] == "espn_est":
+            _attach_explicit_us_clock(event, display)
         if event["format"] == "dated" and event["date"] and event["time"]:
             _attach_clock(event, date.fromisoformat(event["date"]), dated_zone, display)
             exact.append(event)
