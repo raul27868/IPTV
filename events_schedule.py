@@ -192,7 +192,7 @@ def prepare_schedule(records: list[dict], *, settings=None) -> list[dict]:
         # fixtures in this channel naming convention. Do not assign Germany
         # to a bare 'Bundesliga' league from other providers.
         if (event["country"] is None and event["competition"] == "Bundesliga"
-                and any(re.match(r"^Bundesliga \\d+ⓧ:", name)
+                and any(name.startswith("Bundesliga ") and "ⓧ:" in name
                         for name in event["names_originales"])):
             event["country"] = "Germany"
             event["country_source"] = "provider_channel_heading"
