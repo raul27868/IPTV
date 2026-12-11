@@ -218,6 +218,18 @@ def prepare_schedule(records: list[dict], *, settings=None) -> list[dict]:
         if event["format"] == "dated" and event["date"] and event["time"]:
             _attach_clock(event, date.fromisoformat(event["date"]), dated_zone, display)
             exact.append(event)
+            # 'added' is creation metadata, not match time, but a very old
+            # date in a freshly added event deserves explicit review.
+            added_dates = {
+                day for stream in event["streams"]
+                if (day := _added_anchor(
+                    raw_by_id.get(stream["stream_id"], {}), ZoneInfo(dated_zone)))
+            }
+            if (added_dates and all(
+                    (added - date.fromisoformat(event["date"])).days > 7
+                    for added in added_dates)):
+                if "fecha_muy_anterior_a_added" not in event["warnings"]:
+                    event["warnings"].append("fecha_muy_anterior_a_added")
 
     for event in items:
         if event["format"] != "time_only" or event["time"] is None:
@@ -252,9 +264,9 @@ def prepare_schedule(records: list[dict], *, settings=None) -> list[dict]:
                        (int(event["time"][:2]) * 60 + int(event["time"][3:]))) > 10:
                     continue
                 if -1 <= (converted.date() - anchor).days <= 2:
-                    candidates.append(converted.date())
-            if len(set(candidates)) == 1:
-                confirmed = candidates[0]
+                    candidates.append((converted.date(), match))
+            if len({candidate_date for candidate_date, _ in candidates}) == 1:
+                confirmed = candidates[0][0]
                 event["date"] = confirmed.isoformat()
                 event["date_source"] = "cruce_con_evento_fechado"
                 event["date_confidence"] = "alta"
@@ -262,6 +274,13 @@ def prepare_schedule(records: list[dict], *, settings=None) -> list[dict]:
                     w for w in event["warnings"] if w != "fecha_inferida_no_confirmada"
                 ]
                 _attach_clock(event, confirmed, compact_zone, display)
+                # Reuse country from a corroborated, explicitly dated fixture
+                # only when every match with a country agrees.
+                countries = {candidate["country"] for _, candidate in candidates
+                             if candidate.get("country")}
+                if event["country"] is None and len(countries) == 1:
+                    event["country"] = countries.pop()
+                    event["country_source"] = "corroborated_fixture"
 
     return sorted(items, key=lambda e: (
         e["local_datetime"] is None,
