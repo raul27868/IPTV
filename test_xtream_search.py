@@ -32,6 +32,39 @@ class XtreamSearchTests(unittest.TestCase):
         self.assertEqual(count, 1)
         self.assertEqual(matches[0]["stream_id"], 3201)
 
+    def test_event_metadata_survives_search_for_date_inference(self):
+        from events_schedule import prepare_schedule
+        rows = [
+            {"name": "15:00 ◘ Elche vs. Sevilla ◘ LaLiga ◘◘",
+             "stream_id": 2179130, "category_id": "226", "num": 25,
+             "added": "1796994691",
+             "stream_icon": "https://provider.test/secret?token=hidden",
+             "direct_source": "https://provider.test/private"},
+            {"name": "La Liga 01ⓧ: Elche CF vs. Sevilla FC | "
+                     "Friday, 11 December 2026 20:00",
+             "stream_id": 2178176, "category_id": "226", "num": 53,
+             "added": "1796992321"},
+        ]
+        data = json.dumps(rows).encode("utf-8")
+        with patch("xtream_search._stream_collection",
+                   return_value=FakeResponse(data)):
+            matches, total = scan_streams(
+                "https://provider.test", "username", "password",
+                "get_live_streams", "", category_id="226")
+        self.assertEqual(total, 2)
+        self.assertEqual(matches[0]["added"], "1796994691")
+        self.assertEqual(matches[0]["num"], 25)
+        self.assertNotIn("stream_icon", matches[0])
+        self.assertNotIn("direct_source", matches[0])
+        events = prepare_schedule(matches)
+        compact = next(event for event in events
+                       if event["format"] == "time_only")
+        self.assertEqual(compact["date"], "2026-12-11")
+        self.assertEqual(compact["date_confidence"], "alta")
+        self.assertEqual(compact["local_time"], "21:00")
+        self.assertEqual(compact["streams"][0]["added"], "1796994691")
+        self.assertEqual(compact["streams"][0]["num"], 25)
+
     def test_global_search_classifies_three_collections(self):
         data = {
             "get_live_streams": [{"name":"Final deportiva","stream_id":11}],
