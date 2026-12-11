@@ -304,3 +304,30 @@ El informe recopila actividad de red y reproducción, pero **no puede demostrar
 que el fotograma visible esté avanzando**. Este diagnóstico es la base para
 decidir después si interesa caché adaptativa, control de descarga, HLS con
 búsqueda o recuperación de posición sin reiniciar.
+
+
+## Xtream — Pestañas EPG | Info y ventana API ampliada (rama EPG)
+
+- **Explorar API:** tamaño inicial adaptado a la pantalla y botones
+  `Enviar GET`, `Copiar JSON filtrado` y `Exportar JSON filtrado`
+  anclados abajo para mantenerlos visibles incluso con una ventana más baja.
+- **Botón derecho sobre un canal Xtream:** abre una ventana de dos pestañas.
+  `EPG` es la pestaña seleccionada por defecto y lanza, de manera asíncrona,
+  `action=get_short_epg&stream_id=<id>&limit=10` con el `stream_id`
+  numérico del canal, aprovechando las credenciales ya cargadas del perfil.
+  Muestra inicio/fin local, título y descripción, decodificando textos
+  Base64 habituales de Xtream cuando corresponde. Si el servidor no ofrece
+  programación se muestra un aviso sin impedir usar la otra pestaña.
+- **Info:** conserva el contenido actual de la ficha Xtream con ocultación
+  de URLs y datos sensibles. Su consulta es independiente de la petición EPG.
+- **Películas y episodios:** `EPG` informa que no aplica esta operación;
+  `Info` sigue mostrando la ficha habitual. No se envían peticiones EPG
+  con identificadores de película o serie.
+- **Privacidad:** las respuestas se filtran mediante `request_api()`,
+  que limita tamaño, impide redirecciones y oculta credenciales/URLs.
+  No se imprimen URLs privadas en errores.
+
+Prueba en Ubuntu: selecciona un canal de **TV** dentro de Xtream, botón
+derecho y comprueba la pestaña EPG con los diez registros que entregue el
+servidor; después abre Info. Comprueba también un canal sin programación
+y una película. El repositorio no incluye credenciales para pruebas reales.
