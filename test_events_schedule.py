@@ -81,6 +81,23 @@ class ScheduleTests(unittest.TestCase):
         self.assertEqual(compact["date"], "2026-12-12")
         self.assertEqual(compact["date_confidence"], "alta")
 
+    def test_country_from_corroborrated_fixture_and_stale_warning(self):
+        rows = [
+            record("Football Event 15ⓧ: England, The FA Women's Super League | "
+                   "Everton FC vs. Arsenal FC | Friday, 11 December 2026 19:00", 2178151),
+            record("14:00 ◘ Everton vs Arsenal ◘ Women's Super League ◘", 2179119),
+            record("Football Event 10ⓧ: Poland, Ekstraklasa | "
+                   "RKS Radomiak Radom vs. Wisla Plock | "
+                   "Monday, 27 October 2025 18:00", 2178146),
+        ]
+        events = prepare_schedule(rows)
+        compact = next(x for x in events if x["format"] == "time_only")
+        self.assertEqual(compact["country"], "England")
+        self.assertEqual(compact["country_source"], "corroborated_fixture")
+        stale = next(x for x in events if x["date"] == "2025-10-27")
+        self.assertIn("fecha_muy_anterior_a_added", stale["warnings"])
+        self.assertEqual(stale["date"], "2025-10-27")
+
     def test_change_display_timezone_without_changing_original_time(self):
         name = "Football Event 01ⓧ: Spain, LaLiga | A vs. B | Friday, 11 December 2026 20:00"
         madrid = prepare_schedule([record(name, 1)])[0]
