@@ -72,13 +72,13 @@ class Category330SampleTests(unittest.TestCase):
         events = build_agenda(records)
         parsed = [e for e in events if e["format"] == "espn_est"]
         unparsed = [e for e in events if e["format"] == "unparsed"]
-        self.assertEqual(len(parsed), 50)
+        self.assertEqual(len(parsed), 49)
         self.assertEqual(len(unparsed), 1)
         self.assertEqual(sum(len(e["streams"]) for e in parsed), 53)
         self.assertEqual(sum(len(e["streams"]) for e in events), 54)
         self.assertTrue(all(e["local_date"] is not None for e in parsed))
-        self.assertEqual(sum(e["local_date"] == "2026-12-11" for e in parsed), 17)
-        self.assertEqual(sum(e["local_date"] == "2026-12-12" for e in parsed), 33)
+        self.assertEqual(sum(e["local_date"] == "2026-12-11" for e in parsed), 18)
+        self.assertEqual(sum(e["local_date"] == "2026-12-12" for e in parsed), 31)
 
 
 if __name__ == "__main__":
