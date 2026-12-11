@@ -222,7 +222,9 @@ def open_event_grid(master, *, category_name, fetch_records, play_stream,
             listing.insert("", "end", iid=str(i), values=(
                 event.get("local_time") or "—", event.get("match") or "—",
                 event.get("competition") or "—", len(event.get("streams", [])),
-                "Probable" if event.get("date_confidence") == "probable" else "Declarada"))
+                {"probable": "Probable", "alta": "Corroborada",
+                 "declarada_por_proveedor": "Declarada"}.get(
+                     event.get("date_confidence"), "Sin confirmar")))
         show_details()
         status_var.set(f"{len(rows)} encuentros visibles · {len(state['events'])} en total.")
 
