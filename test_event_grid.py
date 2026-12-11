@@ -1,7 +1,7 @@
 """Pure agenda v1 behavior: no Tk display or live credentials required."""
 import unittest
 from event_grid import (
-    build_agenda, available_days, filter_agenda, is_old_event, stream_label
+    build_agenda, available_days, filter_agenda, is_old_event, stream_label, event_observation
 )
 
 
@@ -58,6 +58,13 @@ class EventGridTests(unittest.TestCase):
         self.assertEqual(night["local_date"], "2026-12-12")
         self.assertEqual(night["local_time"], "00:21")
         self.assertEqual(night["date_confidence"], "probable")
+
+    def test_observations_only_for_probable_schedule(self):
+        self.assertEqual(event_observation({"date_confidence": "probable"}),
+                         "Hora de emisión probable")
+        self.assertEqual(event_observation({"date_confidence": "declarada_por_proveedor"}), "")
+        self.assertEqual(event_observation({"date_confidence": "alta"}), "")
+        self.assertEqual(event_observation({}), "")
 
     def test_unknown_quality_must_not_appear_as_hd(self):
         self.assertIn("Calidad no indicada", stream_label({"stream_id": "10", "quality": None}, 1))
