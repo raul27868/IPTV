@@ -63,6 +63,24 @@ class ScheduleTests(unittest.TestCase):
         self.assertEqual(event["country_source"], "provider_name")
         self.assertEqual(event["local_time"], "11:00")
 
+    def test_bundesliga_provider_heading_identifies_germany_without_guessing_other(self):
+        value = prepare_schedule([record(
+            "Bundesliga 01ⓧ: Hamburger SV vs. Schalke 04 | "
+            "Friday, 11 December 2026 19:30", 2178127)])[0]
+        self.assertEqual(value["country"], "Germany")
+        self.assertEqual(value["country_source"], "provider_channel_heading")
+        self.assertEqual(value["date_confidence"], "declarada_por_proveedor")
+
+    def test_following_day_from_matching_dated_event(self):
+        records = [
+            record("Football Event 40ⓧ: Spain, LaLiga | Elche CF vs. Sevilla FC | "
+                   "Saturday, 12 December 2026 20:00", 2178176, 1796992321),
+            record("15:00 ◘ Elche vs. Sevilla ◘ LaLiga ◘◘", 2179130),
+        ]
+        compact = next(x for x in prepare_schedule(records) if x["format"] == "time_only")
+        self.assertEqual(compact["date"], "2026-12-12")
+        self.assertEqual(compact["date_confidence"], "alta")
+
     def test_change_display_timezone_without_changing_original_time(self):
         name = "Football Event 01ⓧ: Spain, LaLiga | A vs. B | Friday, 11 December 2026 20:00"
         madrid = prepare_schedule([record(name, 1)])[0]
