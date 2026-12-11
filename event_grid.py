@@ -73,6 +73,8 @@ def stream_label(stream: dict, position: int) -> str:
     quality = stream.get("quality")
     # Null quality must not be presented as HD.
     suffix = " · " + str(quality) if quality else " · Calidad no indicada"
+    if stream.get("language") == "es":
+        suffix += " · Español"
     return f"Emisión {position} · ID {stream['stream_id']}{suffix}"
 
 
@@ -207,7 +209,8 @@ def open_event_grid(master, *, category_name, fetch_records, play_stream,
             f"{event.get('local_date') or 'Sin fecha'} "
             f"{event.get('local_time') or '—'} "
             f"({event.get('display_timezone') or 'zona desconocida'})\n"
-            f"{confidence_text}. Zona de origen: hipótesis configurable."
+            f"{confidence_text}. "
+            f"{'Zona horaria explícita del proveedor' if event.get('timezone_confidence') == 'explicita_proveedor' else 'Zona de origen: hipótesis configurable'}."
         )
         streams.delete(0, "end")
         for i, stream in enumerate(event.get("streams", []), 1):
@@ -218,7 +221,7 @@ def open_event_grid(master, *, category_name, fetch_records, play_stream,
         else:
             play_button.state(["disabled"])
         origin_var.set(
-            ("Fuente: " + str(event.get("platform")) + "\\n"
+            ("Fuente: " + str(event.get("platform")) + "\n"
              if event.get("platform") else "") +
             "Nombres originales: " + " | ".join(
                 dict.fromkeys(event.get("names_originales", [])))[:950] +
