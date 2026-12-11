@@ -142,7 +142,10 @@ def open_api_explorer(master, profile_name):
     """A Postman-like read-only inspector using the already-stored Xtream profile."""
     win = tk.Toplevel(master)
     win.title("Explorar API Xtream Codes · " + profile_name)
-    win.geometry("920x680")
+    # Keep the action buttons visible on short desktop screens.
+    screen_w, screen_h = master.winfo_screenwidth(), master.winfo_screenheight()
+    win.geometry(f"{min(1080, max(700, screen_w - 90))}x{min(820, max(400, screen_h - 125))}")
+    win.minsize(660, 380)
     win.transient(master)
 
     top = ttk.Frame(win, padding=12)
@@ -180,7 +183,9 @@ def open_api_explorer(master, profile_name):
 
     state = {"result": None, "busy": False}
     row = ttk.Frame(top)
-    row.pack(fill="x", pady=(9, 0))
+    # Reserve bottom space for actions; let the JSON Text area shrink first.
+    row.pack(side="bottom", fill="x", pady=(9, 0))
+    frame.pack_configure(side="top")
 
     def update_example(_event=None):
         query_var.set(EXAMPLE[operation.get()])

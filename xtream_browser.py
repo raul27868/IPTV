@@ -8,6 +8,7 @@ from xtream_probe import _fetch, _fetch_series_info, _stream_collection, normali
 from xtream_stream import iter_json_array
 from xtream_search import scan_streams, search_global
 from xtream_details import get_item_details, append_series_episodes
+from xtream_epg import get_short_epg, live_stream_id, format_short_epg
 
 MEDIA = {"TV": ("get_live_categories", "get_live_streams", "live"),
          "Películas": ("get_vod_categories", "get_vod_streams", "movie"),
@@ -266,44 +267,84 @@ def mount_xtream_browser(parent, app, channel_type, server, username, password):
     def show_full_info(selection):
         media, item = selection
         popup = tk.Toplevel(master)
-        popup.title("Información Xtream · " + str(item.get("name") or item.get("title") or media)[:80])
-        popup.geometry("820x620")
+        popup.title("Programación e información Xtream · " +
+                    str(item.get("name") or item.get("title") or media)[:80])
+        popup.geometry("920x680")
+        popup.minsize(620, 420)
         popup.transient(master)
         container = ttk.Frame(popup, padding=10)
         container.pack(fill="both", expand=True)
-        ttk.Label(container, text="Metadatos del servidor · campos sensibles y enlaces privados ocultos",
-                  wraplength=780).pack(anchor="w", pady=(0, 6))
-        box = ttk.Frame(container)
-        box.pack(fill="both", expand=True)
-        output = tk.Text(box, wrap="none")
-        vscroll = ttk.Scrollbar(box, orient="vertical", command=output.yview)
-        hscroll = ttk.Scrollbar(box, orient="horizontal", command=output.xview)
-        output.configure(yscrollcommand=vscroll.set, xscrollcommand=hscroll.set)
-        output.grid(row=0, column=0, sticky="nsew")
-        vscroll.grid(row=0, column=1, sticky="ns")
-        hscroll.grid(row=1, column=0, sticky="ew")
-        box.columnconfigure(0, weight=1)
-        box.rowconfigure(0, weight=1)
-        output.insert("1.0", "Consultando detalles del servidor…")
-        output.configure(state="disabled")
-        def worker():
+        ttk.Label(container,
+                  text="Datos del servidor · enlaces privados y credenciales ocultos",
+                  wraplength=860).pack(anchor="w", pady=(0, 6))
+
+        tabs = ttk.Notebook(container)
+        tabs.pack(fill="both", expand=True)
+        epg_tab = ttk.Frame(tabs, padding=7)
+        info_tab = ttk.Frame(tabs, padding=7)
+        tabs.add(epg_tab, text="EPG")
+        tabs.add(info_tab, text="Info")
+        tabs.select(epg_tab)
+
+        def create_text(parent, placeholder):
+            box = ttk.Frame(parent)
+            box.pack(fill="both", expand=True)
+            output = tk.Text(box, wrap="word", state="disabled")
+            vscroll = ttk.Scrollbar(box, orient="vertical", command=output.yview)
+            output.configure(yscrollcommand=vscroll.set)
+            output.grid(row=0, column=0, sticky="nsew")
+            vscroll.grid(row=0, column=1, sticky="ns")
+            box.columnconfigure(0, weight=1)
+            box.rowconfigure(0, weight=1)
+            def display(value):
+                if not popup.winfo_exists():
+                    return
+                output.configure(state="normal")
+                output.delete("1.0", "end")
+                output.insert("1.0", value)
+                output.configure(state="disabled")
+            display(placeholder)
+            return display
+
+        show_epg = create_text(epg_tab, "Consultando programación…")
+        show_info = create_text(info_tab, "Consultando detalles…")
+        stream_id = live_stream_id(media, item)
+        epg_header = ttk.Label(epg_tab, text=(
+            "Últimos/próximos 10 programas que devuelve Xtream · horario local"
+            if stream_id is not None else
+            "EPG disponible para canales de TV con stream_id válido."))
+        epg_header.pack(before=epg_tab.winfo_children()[0], anchor="w", pady=(0, 6))
+
+        def load_info():
             try:
                 data = get_item_details(base, username, password, media, item)
                 display = json.dumps(data, ensure_ascii=False, indent=2)
             except Exception:
                 display = "No se pudieron obtener los detalles del servidor."
-            def apply():
-                if not popup.winfo_exists():
-                    return
-                output.configure(state="normal")
-                output.delete("1.0", "end")
-                output.insert("1.0", display)
-                output.configure(state="disabled")
             try:
-                master.after(0, apply)
+                master.after(0, lambda value=display: show_info(value))
             except RuntimeError:
                 pass
-        threading.Thread(target=worker, daemon=True).start()
+
+        def load_epg():
+            if stream_id is None:
+                display = ("No hay EPG para películas o episodios."
+                           if media != "TV" else "Este canal no tiene un stream_id válido.")
+            else:
+                try:
+                    data = get_short_epg(base, username, password, stream_id, limit=10)
+                    display = format_short_epg(data)
+                except Exception:
+                    # Do not expose credential-bearing request URLs in exceptions.
+                    display = "No se pudo consultar la EPG de este canal."
+            try:
+                master.after(0, lambda value=display: show_epg(value))
+            except RuntimeError:
+                pass
+
+        # Two independent requests: a slow full-info lookup must not block EPG.
+        threading.Thread(target=load_epg, daemon=True).start()
+        threading.Thread(target=load_info, daemon=True).start()
 
     def context_details(event):
         node = listing.identify_row(event.y)
