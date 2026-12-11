@@ -61,6 +61,12 @@ def filter_agenda(events, *, day, query="", country="Todos", competition="Todas"
         (x.get("match") or "").casefold()))
 
 
+def event_observation(event: dict) -> str:
+    """Visible scheduling note; reserved for future provider annotations."""
+    return ("Hora de emisión probable"
+            if event.get("date_confidence") == "probable" else "")
+
+
 def stream_label(stream: dict, position: int) -> str:
     quality = stream.get("quality")
     # Null quality must not be presented as HD.
@@ -127,14 +133,14 @@ def open_event_grid(master, *, category_name, fetch_records, play_stream,
     main.add(left, weight=3)
     main.add(right, weight=2)
 
-    columns = ("hour", "match", "competition", "streams", "confidence")
+    columns = ("hour", "match", "competition", "streams", "observations")
     listing = ttk.Treeview(left, columns=columns, show="headings", selectmode="browse")
     for col, label, width, stretch in (
-        ("hour", "Madrid", 75, False),
+        ("hour", "Hora", 75, False),
         ("match", "Encuentro", 265, True),
         ("competition", "Competición", 165, True),
         ("streams", "Señales", 62, False),
-        ("confidence", "Fecha", 94, False),
+        ("observations", "Observaciones", 195, True),
     ):
         listing.heading(col, text=label)
         listing.column(col, width=width, minwidth=50, stretch=stretch)
@@ -222,9 +228,7 @@ def open_event_grid(master, *, category_name, fetch_records, play_stream,
             listing.insert("", "end", iid=str(i), values=(
                 event.get("local_time") or "—", event.get("match") or "—",
                 event.get("competition") or "—", len(event.get("streams", [])),
-                {"probable": "Probable", "alta": "Corroborada",
-                 "declarada_por_proveedor": "Declarada"}.get(
-                     event.get("date_confidence"), "Sin confirmar")))
+                event_observation(event)))
         show_details()
         status_var.set(f"{len(rows)} encuentros visibles · {len(state['events'])} en total.")
 
