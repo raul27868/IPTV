@@ -3,12 +3,13 @@ from __future__ import annotations
 import tkinter as tk
 import threading
 import json
-from tkinter import ttk, messagebox
+from tkinter import ttk, messagebox, filedialog
 from xtream_probe import _fetch, _fetch_series_info, _stream_collection, normalize_server, XtreamError
 from xtream_stream import iter_json_array
 from xtream_search import scan_streams, search_global
 from xtream_details import get_item_details, append_series_episodes
 from xtream_epg import get_short_epg, live_stream_id, format_short_epg
+from events_schedule import prepare_schedule, load_settings as load_event_settings
 
 MEDIA = {"TV": ("get_live_categories", "get_live_streams", "live"),
          "Películas": ("get_vod_categories", "get_vod_streams", "movie"),
@@ -212,6 +213,55 @@ def mount_xtream_browser(parent, app, channel_type, server, username, password):
         local_query.set("")
         search_category()
 
+    def export_normalized_events():
+        """Export data for the future grid, without stream URLs or account data."""
+        category = selected_category[0]
+        if category is None:
+            status.set("Selecciona una categoría de eventos para exportar.")
+            return
+        if mode.get() != "TV":
+            status.set("La extracción de eventos está disponible en categorías de TV.")
+            return
+
+        def process():
+            records, total = browse_items(base, username, password, "TV", category)
+            valid = [item for item in records if isinstance(item, dict)
+                     and isinstance(item.get("name"), str)
+                     and str(item.get("stream_id", "")).isdigit()]
+            events = prepare_schedule(valid, settings=load_event_settings())
+            return events, len(valid), total
+
+        def finished(payload):
+            events, count, total = payload
+            if not events:
+                status.set("No hay registros con identificadores válidos en esta categoría.")
+                return
+            path = filedialog.asksaveasfilename(
+                parent=master, title="Exportar eventos procesados",
+                defaultextension=".json", initialfile="eventos-iptv-normalizados.json",
+                filetypes=[("JSON", "*.json")])
+            if not path:
+                status.set("Exportación cancelada.")
+                return
+            try:
+                # The normalized data deliberately contains IDs/names and
+                # scheduling diagnostics, NEVER provider/playback URLs.
+                from pathlib import Path
+                Path(path).write_text(
+                    json.dumps({"schema": "iptv-events-v2", "records_processed": count,
+                                "records_available": total, "events": events},
+                               ensure_ascii=False, indent=2) + "\n",
+                    encoding="utf-8")
+            except OSError:
+                status.set("No se pudo guardar el JSON de eventos.")
+                return
+            status.set(
+                f"Exportados {len(events)} eventos de {count} registros."
+                + (" Advertencia: categoría truncada al límite de consulta."
+                   if total > count else ""))
+
+        async_job(process, finished)
+
     def show_episodes(rows, parent_node):
         if not listing.exists(parent_node):
             return
@@ -366,6 +416,8 @@ def mount_xtream_browser(parent, app, channel_type, server, username, password):
     ttk.Button(local_bar, text="Limpiar", command=clear_local_search).pack(side="left", padx=(4, 0))
     ttk.Button(button_row,text="Abrir / reproducir selección",command=open_item).pack(side="left")
     ttk.Button(button_row,text="Recargar categorías",command=load_categories).pack(side="left",padx=8)
+    ttk.Button(button_row, text="Exportar eventos JSON…",
+               command=export_normalized_events).pack(side="left", padx=(5, 0))
     ttk.Label(button_row,text="Doble clic en una serie para ver episodios.").pack(side="right")
     frame.play_selection = open_item
     load_categories()
