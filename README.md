@@ -408,3 +408,32 @@ incertidumbre y elección entre varios `stream_id` de un evento.
 no demuestra que el partido sea de ese día y los horarios no están
 verificados por un calendario externo. Para otras categorías/proveedores
 se deben revisar las zonas de origen, que pueden ser diferentes.
+
+### Segunda agrupación: un encuentro, múltiples alternativas (fase 1 final)
+
+La salida del normalizador se consolida con `events_merge.py`.
+Se emparejan únicamente registros de **formato fechado y compacto** cuando:
+
+- El evento compacto ya fue **corroborado contra uno fechado**
+  (`date_source=cruce_con_evento_fechado`).
+- Coinciden **exactamente** el instante convertido a la zona de
+  visualización y el identificador de categoría Xtream.
+- Coinciden ambos equipos con las reglas conservadoras actuales. Los
+  alias explícitos `Al Ittihad [Jeddah]`, `Al Ahli [Jeddah]`,
+  `UD Almería` y `Albacete Balompié` cubren las diferencias conocidas
+  de los dos lotes del fichero de ejemplo.
+- No hay más de un candidato: ante una correspondencia ambigua,
+  **no se fusiona**.
+
+Se conserva cada `stream_id`, su `num`, `added` y `quality`,
+junto a los nombres originales, advertencias y detalles de ambas
+fuentes (`source_variants`). La salida del navegador Xtream pasa a
+`schema=iptv-events-v3` e informa `original_event_groups` y
+`cross_format_pairs_merged`. No contiene URLs privadas.
+
+**Validación sobre la muestra del 11/12/2026**: 98 streams, 62 entradas
+normalizadas iniciales, **10 parejas fusionadas y 52 encuentros**.
+Ninguna de las 98 alternativas de reproducción se pierde. Las horas
+de origen siguen siendo configurables y el resultado sigue siendo
+una interpretación de los metadatos del proveedor, no una EPG oficial.
+La futura parrilla consumirá directamente `events` del JSON v3.
