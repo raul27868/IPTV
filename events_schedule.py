@@ -159,6 +159,8 @@ def _attach_clock(entry: dict, local_date: date, tz_name: str, display_tz: ZoneI
     source = datetime.combine(local_date, time(hh, mm), ZoneInfo(tz_name))
     local = source.astimezone(display_tz)
     entry["source_timezone"] = tz_name
+    entry["timezone"] = tz_name
+    entry["time_status"] = "convertido_con_zona_de_origen_configurada"
     entry["source_datetime"] = source.isoformat()
     entry["local_datetime"] = local.isoformat()
     entry["local_date"] = local.date().isoformat()
@@ -182,6 +184,10 @@ def prepare_schedule(records: list[dict], *, settings=None) -> list[dict]:
     items = group_events(records)
     exact = []
     for event in items:
+        for stream in event["streams"]:
+            original = raw_by_id.get(stream["stream_id"], {})
+            added = str(original.get("added", ""))
+            stream["added"] = added if added.isascii() and added.isdecimal() and len(added) <= 12 else None
         event["country_source"] = (
             "provider_name" if event["country"] else
             "competition_dictionary" if country_from_competition(event["competition"]) else
