@@ -10,6 +10,7 @@ from xtream_search import scan_streams, search_global
 from xtream_details import get_item_details, append_series_episodes
 from xtream_epg import get_short_epg, live_stream_id, format_short_epg
 from events_schedule import prepare_schedule, load_settings as load_event_settings
+from events_merge import merge_cross_format_events
 
 MEDIA = {"TV": ("get_live_categories", "get_live_streams", "live"),
          "Películas": ("get_vod_categories", "get_vod_streams", "movie"),
@@ -228,11 +229,12 @@ def mount_xtream_browser(parent, app, channel_type, server, username, password):
             valid = [item for item in records if isinstance(item, dict)
                      and isinstance(item.get("name"), str)
                      and str(item.get("stream_id", "")).isdigit()]
-            events = prepare_schedule(valid, settings=load_event_settings())
-            return events, len(valid), total
+            original_groups = prepare_schedule(valid, settings=load_event_settings())
+            events = merge_cross_format_events(original_groups)
+            return events, len(valid), total, len(original_groups)
 
         def finished(payload):
-            events, count, total = payload
+            events, count, total, original_groups = payload
             if not events:
                 status.set("No hay registros con identificadores válidos en esta categoría.")
                 return
@@ -248,8 +250,10 @@ def mount_xtream_browser(parent, app, channel_type, server, username, password):
                 # scheduling diagnostics, NEVER provider/playback URLs.
                 from pathlib import Path
                 Path(path).write_text(
-                    json.dumps({"schema": "iptv-events-v2", "records_processed": count,
-                                "records_available": total, "events": events},
+                    json.dumps({"schema": "iptv-events-v3", "records_processed": count,
+                                "records_available": total, "original_event_groups": original_groups,
+                                "cross_format_pairs_merged": original_groups - len(events),
+                                "events": events},
                                ensure_ascii=False, indent=2) + "\n",
                     encoding="utf-8")
             except OSError:
