@@ -331,3 +331,44 @@ Prueba en Ubuntu: selecciona un canal de **TV** dentro de Xtream, botón
 derecho y comprueba la pestaña EPG con los diez registros que entregue el
 servidor; después abre Info. Comprueba también un canal sin programación
 y una película. El repositorio no incluye credenciales para pruebas reales.
+
+
+## Eventos deportivos del proveedor: normalización para la futura parrilla
+
+El módulo `events_normalizer.py` transforma registros de `get_live_streams`
+con los eventos contenidos en su campo `name`, **sin consultar EPG ni
+requerir acceso a redes externas**. Está diseñado para procesar múltiples
+categorías Xtream; no depende de `category_id=226`.
+
+- **Formato con fecha completa:** `Football Event 03ⓧ: Saudi Arabia,
+  Saudi Professional League | Al Kholood vs. Al Hilal Rijad | Friday,
+  11 December 2026 14:50`. Extrae fecha ISO, hora, país (si existe),
+  competición y equipos. También admite títulos `Bundesliga 01ⓧ`,
+  `La Liga 01ⓧ`, etc.
+- **Formato compacto:** `09:50 ◘ Al Kholood vs. Al Hilal ◘ Saudi Pro League ◘`.
+  Extrae la hora, equipos y competición; **no inventa fecha ni zona
+  horaria**. La variante `SD` se marca como calidad de la emisión.
+- **Alternativas:** se agrupan registros con igual formato, fecha,
+  hora, competición y partido, sin perder `stream_id`, `num` y calidad.
+  NO se fusionan formatos de fecha completa con formatos compactos si
+  coinciden equipos: las horas pueden diferir por cinco horas o más,
+  y ciertos nombres de equipos son distintos.
+- **Advertencias:** fecha ausente, nombre no interpretable, discordancia
+  entre día de la semana y fecha, o evento anterior a la fecha de
+  referencia. La fecha pasada permanece en los datos para auditoría.
+- **Campos de la futura parrilla:** `date`, `time`, `timezone=None`,
+  `competition`, `country`, `home`, `away`, `streams`,
+  `warnings`. La fecha/hora final de emisión es `end_time=None`
+  mientras el proveedor no la ofrezca.
+
+En la muestra **EventsforFootball.txt (11/12/2026)** se obtienen 98
+registros, 62 eventos agrupados (41 con fecha completa y 21 con hora
+únicamente) y 36 alternativas adicionales. Entre esas alternativas
+hay emisiones duplicadas y variantes SD. **Estos resultados son de la
+muestra adjunta, no un censo de eventos reales ni una verificación de
+los horarios.**
+
+El módulo está desacoplado de la interfaz. La siguiente etapa será
+determinar el huso horario real de cada formato/fuente y diseñar una
+parrilla navegable con filtros de fecha/competición, indicadores de
+incertidumbre y elección entre varios `stream_id` de un evento.
