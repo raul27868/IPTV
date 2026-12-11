@@ -372,3 +372,39 @@ El módulo está desacoplado de la interfaz. La siguiente etapa será
 determinar el huso horario real de cada formato/fuente y diseñar una
 parrilla navegable con filtros de fecha/competición, indicadores de
 incertidumbre y elección entre varios `stream_id` de un evento.
+
+### Enriquecimiento de fechas, países y husos (fase previa a parrilla)
+
+`events_schedule.py` añade a las salidas de `events_normalizer.py`:
+
+- `added` es un instante Unix de creación, **no la fecha del partido**.
+  En la muestra del 11/12/2026 hay tres valores (12:32:01, 12:35:32
+  y 13:11:31 UTC), correspondientes a 41, 29 y 28 registros.
+- Cuando el nombre solo tiene hora, la fecha del día local de `added`
+  se utiliza como **hipótesis probable**, no como fecha confirmada.
+  `date_confidence=probable` y `date_source=inferencia_desde_added`.
+  Un cruce con otro registro fechado del mismo partido y el mismo instante
+  permite `date_confidence=alta`. Si no hay un `added` válido, se
+  conserva la fecha vacía.
+- País por competición: diccionario conservador de ligas inequívocas;
+  nombres ambiguos como `Bundesliga` o `Premier League` sin país
+  explícito quedan sin asignar. País explícito del proveedor prevalece.
+- Para cambiar zonas horarias en la aplicación: seleccionar **Xtream
+  Codes → Zonas horarias…**. Valores iniciales **Europe/Madrid** para
+  mostrar, **UTC** para el formato fechado y **America/New_York** para
+  los nombres `HH:MM`. Las dos últimas zonas son **hipótesis de la
+  muestra** (dos lotes con cinco horas de diferencia en diciembre), no
+  datos garantizados por el proveedor. Introduce cualquier zona IANA
+  admitida en el campo editable. Se guarda en
+  `~/.config/iptv-video/events-settings.json` sin contraseñas.
+- En el navegador Xtream, seleccionar categoría de TV y pulsar
+  **Exportar eventos JSON…** para obtener un archivo de registros
+  agrupados, datos de fecha/confianza, zona de origen, día/hora en la
+  zona de visualización y alternativas `stream_id`, sin URLs de
+  reproducción ni credenciales. Se respeta el límite del buscador
+  (3000 entradas) y se señala el truncamiento.
+
+**Limitaciones**: la duración no se conoce, la fecha de `added`
+no demuestra que el partido sea de ese día y los horarios no están
+verificados por un calendario externo. Para otras categorías/proveedores
+se deben revisar las zonas de origen, que pueden ser diferentes.
