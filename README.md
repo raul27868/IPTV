@@ -1,3 +1,169 @@
+# IPTV Vídeo — guía de uso actual
+
+Aplicación de escritorio para explorar listas M3U y catálogos **Xtream Codes**,
+reproducir televisión, películas y episodios mediante **mpv**, y enviar
+contenido a dispositivos **Google Cast**. La aplicación está desarrollada
+en Python/Tkinter para Linux. Esta guía describe las funciones disponibles
+en la rama principal; el historial de versiones y notas técnicas se conserva
+más abajo.
+
+## Arranque rápido
+
+Requisitos mínimos en Ubuntu/Linux Mint:
+
+```bash
+sudo apt update
+sudo apt install python3 python3-tk python3-venv mpv
+git clone https://github.com/raul27868/IPTV.git
+cd IPTV
+python3 app.py
+```
+
+Para las funciones opcionales de Google Cast y transcodificación:
+
+```bash
+sudo apt install ffmpeg
+python3 -m venv --system-site-packages .venv
+.venv/bin/python -m pip install -r requirements-cast.txt
+.venv/bin/python app.py
+```
+
+Si el repositorio ya está descargado: `git switch master`,
+`git pull --ff-only origin master`, `python3 app.py`.
+Para comprobar el código: `python3 -m unittest discover -p 'test_*.py' -v`.
+Las dependencias opcionales pueden variar según el sistema y los dispositivos.
+
+## Recorridos de uso
+
+### 1. Listas M3U y reproducción
+
+- Carga una lista M3U/M3U Plus desde **URL** o **archivo**; busca por
+  nombre y utiliza los filtros disponibles. También se puede reproducir
+  directamente una URL sin incorporarla al catálogo.
+- En **Procesador**, elige **Local (mpv)** o un destino Google Cast.
+  En local, el reproductor intenta conservar la ventana y su posición
+  al cambiar de canal.
+- Para Google Cast, comienza con **Directo (menos CPU)** cuando el
+  flujo sea compatible. Los perfiles **Compatible (FFmpeg/HLS)**,
+  **Compatible (HLS estable)** y **Compatible (Vídeo ligero 480p)**
+  usan el ordenador como intermediario y consumen más recursos.
+  En algunos contenedores la aplicación fuerza una ruta compatible.
+  La selección o aceptación de Cast no garantiza fotogramas visibles.
+- Para investigar una emisión que se congela, utiliza el monitor Cast,
+  **Diagnóstico**, y, cuando corresponda, **Reconectar Cast**. El
+  reconectado manual y la recuperación automática no son equivalentes:
+  en películas/episodios la recuperación automática está desactivada
+  para no reiniciar involuntariamente la reproducción.
+
+### 2. Catálogo Xtream Codes (TV, películas y series)
+
+1. En **Xtream Codes**, crea o selecciona un perfil y conéctalo.
+2. Cambia entre **TV**, **Películas** y **Series**; selecciona una
+   categoría del proveedor y explora los contenidos. Doble clic o
+   **Abrir / reproducir selección** utiliza el reproductor habitual.
+3. Usa **Buscar global** para localizar títulos en las distintas
+   colecciones, o el buscador de la categoría seleccionada.
+4. El **botón derecho** sobre un elemento abre **EPG | Info**.
+   La EPG corta solo se consulta para canales TV y puede ser genérica,
+   inexistente o contener datos incorrectos; **Info** muestra los
+   detalles disponibles del proveedor.
+5. **Explorar API** permite inspeccionar y exportar respuestas filtradas
+   del proveedor. Evita compartir datos sensibles.
+
+### 3. Parrilla de eventos deportivos
+
+1. En **Xtream Codes → TV**, selecciona una categoría de eventos
+   (el identificador **226** corresponde solo al ejemplo estudiado).
+2. Pulsa **Parrilla de eventos…**. La aplicación consulta esa
+   categoría, interpreta nombres de partidos y consolida emisiones
+   alternativas. La ventana es una **agenda cronológica**, no una EPG
+   tradicional: el proveedor no facilita una duración fiable.
+3. Elige un **Día** y filtra por equipo/texto, **País** o
+   **Competición**. Las columnas actuales son **Hora**, **Encuentro**,
+   **Competición**, **Señales** y **Observaciones**. Las fechas y horas
+   corresponden a la zona de visualización configurada.
+4. Selecciona un partido y revisa sus alternativas. El valor
+   **Calidad no indicada** *no* significa HD. Elige una emisión y
+   pulsa **Reproducir emisión**. Se reutilizan mpv/Google Cast según
+   la selección activa en la ventana principal.
+5. **Actualizar** vuelve a consultar el servidor. La opción
+   **Incluir registros antiguos** muestra fechas anómalas que
+   normalmente se ocultan.
+6. La columna **Observaciones** muestra **Hora de emisión probable**
+   únicamente para fechas inferidas con `added`; queda vacía para
+   fechas declaradas por el proveedor o corroboradas entre formatos.
+   El panel de detalle conserva el nivel de confianza y la procedencia.
+   Estas etiquetas indican la evidencia disponible, no certifican el
+   horario real ni el estado de emisión.
+
+### 4. Configuración de zonas horarias
+
+En la sección Xtream selecciona **Zonas horarias…**. Hay tres campos
+independientes:
+
+| Campo | Valor inicial | Uso |
+| --- | --- | --- |
+| Mostrar eventos en | `Europe/Madrid` | Hora y día que aparecen en la parrilla |
+| Origen: nombres con fecha completa | `UTC` | Interpretar nombres que incluyen fecha |
+| Origen: nombres solo con HH:MM | `America/New_York` | Interpretar nombres compactos |
+
+**Importante:** las dos zonas de origen son **hipótesis extraídas de la
+muestra**, no información confirmada por el proveedor. Pueden necesitar
+ajustes con otra categoría o proveedor. Las zonas se introducen como
+identificadores IANA y se aplican al pulsar **Actualizar** en la
+parrilla. Se guardan en
+`~/.config/iptv-video/events-settings.json`, sin credenciales.
+
+`added` es el instante de alta de la entrada, **no la fecha de
+emisión**. Si falta fecha en el nombre, se utiliza como referencia
+probable; coincidencias entre fuentes permiten reforzar esa
+inferencia. No se fabrican horas de finalización, resultados,
+duración ni estado «En directo».
+
+### 5. Exportación, diagnóstico y privacidad
+
+- En una categoría de **TV** seleccionada, **Exportar eventos JSON…**
+  produce el esquema `iptv-events-v3`: `events` consolidados,
+  `records_processed`, `records_available`,
+  `original_event_groups` y `cross_format_pairs_merged`.
+  Cada partido conserva `streams`, `stream_id`, `num`,
+  `added`, calidad, advertencias, nombres originales y
+  `source_variants` si se unieron formatos. El ejemplo del
+  11/12/2026 generó **52 encuentros a partir de 98 streams**;
+  las cifras cambiarán con cada actualización del servidor.
+- La búsqueda y exportación limitan el volumen mostrado/procesado;
+  si se indica truncamiento, el JSON no representa necesariamente
+  toda la categoría.
+- **Exportar diagnóstico VOD…** permite investigar el
+  comportamiento de películas/episodios en Cast; no demuestra que
+  la imagen del televisor avance correctamente.
+- Registro general: `~/.local/state/iptv-video/iptv.log`.
+  **No compartas URLs de emisión, listas privadas, contraseñas ni
+  capturas que muestren credenciales.** Los enlaces Xtream se
+  construyen al reproducir; no se incluyen en el JSON de eventos.
+
+## Módulos útiles para mantenimiento
+
+| Módulo | Responsabilidad |
+| --- | --- |
+| `app.py` | Ventana principal, mpv y Google Cast |
+| `xtream_browser.py` | Catálogo Xtream y accesos a la parrilla/exportación |
+| `xtream_search.py` | Búsqueda y metadatos de los canales |
+| `xtream_epg.py` | Consulta opcional de EPG corta |
+| `events_normalizer.py` | Extraer equipos, hora, fecha y competición del nombre |
+| `events_schedule.py` | Fechas inferidas, países y conversiones de zona horaria |
+| `events_merge.py` | Fusionar con prudencia los dos formatos de un mismo partido |
+| `event_grid.py` | Interfaz de la parrilla, filtros y selección de emisiones |
+
+Pruebas: `test_events_normalizer.py`, `test_events_schedule.py`,
+`test_events_merge.py`, `test_event_grid.py`, además del conjunto
+`test_*.py`. Ante un problema, guarda primero una muestra JSON
+**sin secretos** e intenta reproducirlo en una prueba automatizada.
+
+---
+
+## Historial de desarrollo y notas técnicas
+
 ## Cambios v11
 
 - En Información del elemento seleccionado aparece la URL completa, con botón para copiarla. **Atención:** algunas URL incluyen usuario y contraseña.
@@ -350,9 +516,8 @@ categorías Xtream; no depende de `category_id=226`.
   horaria**. La variante `SD` se marca como calidad de la emisión.
 - **Alternativas:** se agrupan registros con igual formato, fecha,
   hora, competición y partido, sin perder `stream_id`, `num` y calidad.
-  NO se fusionan formatos de fecha completa con formatos compactos si
-  coinciden equipos: las horas pueden diferir por cinco horas o más,
-  y ciertos nombres de equipos son distintos.
+  En esta primera etapa se conservan separados; la segunda agrupación
+  posterior combina coincidencias corroboradas sin perder `stream_id`.
 - **Advertencias:** fecha ausente, nombre no interpretable, discordancia
   entre día de la semana y fecha, o evento anterior a la fecha de
   referencia. La fecha pasada permanece en los datos para auditoría.
@@ -368,10 +533,8 @@ hay emisiones duplicadas y variantes SD. **Estos resultados son de la
 muestra adjunta, no un censo de eventos reales ni una verificación de
 los horarios.**
 
-El módulo está desacoplado de la interfaz. La siguiente etapa será
-determinar el huso horario real de cada formato/fuente y diseñar una
-parrilla navegable con filtros de fecha/competición, indicadores de
-incertidumbre y elección entre varios `stream_id` de un evento.
+El módulo permanece desacoplado de la interfaz; el enriquecimiento de
+horarios y la parrilla se describen en las secciones posteriores.
 
 ### Enriquecimiento de fechas, países y husos (fase previa a parrilla)
 
@@ -436,7 +599,7 @@ normalizadas iniciales, **10 parejas fusionadas y 52 encuentros**.
 Ninguna de las 98 alternativas de reproducción se pierde. Las horas
 de origen siguen siendo configurables y el resultado sigue siendo
 una interpretación de los metadatos del proveedor, no una EPG oficial.
-La futura parrilla consumirá directamente `events` del JSON v3.
+La parrilla actual utiliza la misma estructura `events` del JSON v3.
 
 ### Parrilla de eventos Xtream (primera versión)
 
@@ -473,6 +636,8 @@ entrega al reproductor actual. Los fallos de red/playback aparecen
 sin publicar las credenciales.
 
 La interfaz es una **agenda cronológica**, no una EPG con duración
-estimada. El código de presentación está en `event_grid.py`, con
+estimada. Sus columnas son **Hora**, **Encuentro**, **Competición**,
+**Señales** y **Observaciones** (solo `Hora de emisión probable`
+para fechas inferidas). El código de presentación está en `event_grid.py`, con
 filtros y ordenación probados en `test_event_grid.py`. Es una primera
 versión para validación manual con el servidor y el reproductor.
